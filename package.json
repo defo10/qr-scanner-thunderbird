@@ -1,6 +1,6 @@
 {
   "name": "qr-scanner-thunderbird",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Thunderbird extension that finds and decodes 2D codes (Data Matrix, QR, …) in displayed emails, locally and offline.",
   "license": "MIT",
