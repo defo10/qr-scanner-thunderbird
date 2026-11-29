@@ -1,6 +1,6 @@
 import { mountOverlay } from '../../src/features/overlay';
 import type { ScanEvent } from '../../src/shared/port-protocol';
-import type { DecodedCode } from '../../src/shared/types';
+import type { DecodedCode, ScanEntry } from '../../src/shared/types';
 import { englishTranslate } from './i18n';
 import { createWorkerClient, startScanService, type ScanSettings } from '../../src/features/scan-pipeline';
 import { DEFAULT_SETTINGS } from '../../src/features/settings';
@@ -92,6 +92,20 @@ export function aDecodedCode(overrides: Partial<DecodedCode> = {}): DecodedCode 
   };
 }
 
+/** The redeem URL of one e-prescription, as it appears in its Data Matrix code. */
+export function anEPrescriptionUrl(n: number): string {
+  return `Task/160.000.000.000.00${n}.0${n}/$accept?ac=${String(n).repeat(64)}`;
+}
+
+/** An e-prescription Data Matrix code: {"urls": [...]} with one URL per prescription. */
+export function anEPrescriptionCode(...urls: string[]): DecodedCode {
+  return aDecodedCode({ text: JSON.stringify({ urls }) });
+}
+
+export function anEntry(code: DecodedCode, sourceName = 'rezept.pdf'): ScanEntry {
+  return { ...code, sources: [{ kind: 'attachment', name: sourceName, partName: '1.2', page: 1 }] };
+}
+
 export function codesFrom(attachmentName: string, ...codes: DecodedCode[]): ScanEvent {
   return { type: 'codes', source: { kind: 'attachment', name: attachmentName, partName: '1.2' }, codes };
 }
@@ -118,6 +132,10 @@ export function anOverlay(options: { clipboardFails?: boolean; clipboardThrows?:
     host: () => doc.querySelector('qr-scanner-overlay'),
     text: () => root()?.textContent ?? '',
     entries: () => [...(root()?.querySelectorAll('.entry') ?? [])],
+    /** Location line and value of every visible code row. */
+    rows: () => [...(root()?.querySelectorAll('.entry') ?? [])].map(e => [e.querySelector('.location')?.textContent, e.querySelector('.value')?.textContent]),
     click: (selector: string) => (root()?.querySelector(selector) as HTMLElement | null)?.click(),
+    /** Opens the panel from the badge it starts minimized to. */
+    expand: () => (root()?.querySelector('.badge') as HTMLElement | null)?.click(),
   };
 }

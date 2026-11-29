@@ -8,7 +8,7 @@ Record the Thunderbird version, OS and result for each item.
 
 ## Scanning
 
-1. A mail with a PNG Data Matrix attachment (`datamatrix-plain.png`) shows the panel at the top left within about 1 s. Copy pastes the exact string.
+1. A mail with a PNG Data Matrix attachment (`datamatrix-plain.png`) shows a highlighted badge "▦ 1" at the top right within about 1 s (one soft pulse, none with reduced motion). Opened, the row leads with the file name, the value is a muted single line, and Copy pastes the exact string.
 2. A GS1 Data Matrix (`datamatrix-gs1.png`) shows `(01)04012345678901(17)251231(10)ABC123(21)XYZ789`. Copy pastes the raw string including the GS character (check in a hex-aware editor: `1D` before `21`). Copy as HRI pastes the bracketed form.
 3. A binary Data Matrix (`datamatrix-binary.png`) shows `AAH/gMhhYmM=` with a "binary" tag, and Copy pastes the same Base64.
 4. An HTML mail with an inline `cid:` QR code, and one with a `data:` URI QR code, are both decoded and labelled "inline image".
@@ -26,7 +26,7 @@ Record the Thunderbird version, OS and result for each item.
 
 ## Panel
 
-13. Minimize shows a badge "▦ N"; clicking it restores the panel. The next mail shows the panel expanded again.
+13. Clicking the badge opens the panel; minimize returns to the badge. The next mail starts minimized again. A mail where sources failed but no code was found shows a neutral "▦ !" badge.
 14. A code containing markup (e.g. a QR with `<img src=x onerror=alert(1)>`) shows the literal text.
 15. A URL code is not clickable and its host is bold; for `https://bank.example@evil.example/` the bold part is `evil.example`.
 16. Dark theme: the panel and the settings page are legible in both light and dark Thunderbird themes.
@@ -38,6 +38,11 @@ Record the Thunderbird version, OS and result for each item.
 19. Switching off a format (e.g. QR) hides codes of that format on the next scan; the last enabled format cannot be switched off.
 20. Out-of-range limits are flagged while typing and clamped when leaving the field; "Reset to defaults" restores all settings.
 21. German UI: with Thunderbird in German, the panel, error lines, toolbar button and settings page are in German.
+
+## Pharmacy
+
+22a. An e-prescription printout PDF (single codes plus the collective code) shows "▦ 1". Opened, the collective code is on top with "▸ 3 included codes"; expanding lists the single codes, each with its own Copy.
+22b. With many codes, the panel grows to about 80% of the window height and then scrolls. Dragging the bottom-left handle resizes it; shrinking the Thunderbird window keeps it inside the viewport; the next mail starts at the default size.
 
 ## Special cases
 

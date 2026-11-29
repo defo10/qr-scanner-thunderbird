@@ -190,5 +190,21 @@
   "optionsReset": {
     "message": "Reset to defaults",
     "description": "Button that restores the default settings."
+  },
+  "includedCodesOne": {
+    "message": "1 included code",
+    "description": "Disclosure on an aggregate code that bundles exactly one other code found in this message."
+  },
+  "includedCodesOther": {
+    "message": "$1 included codes",
+    "description": "Disclosure on an aggregate code (e.g. an e-prescription collective code) that bundles other codes found in this message. $1 = count."
+  },
+  "restoreErrors": {
+    "message": "Show scan problems",
+    "description": "Tooltip of the badge when no code was found but some sources could not be scanned."
+  },
+  "resize": {
+    "message": "Drag to resize",
+    "description": "Tooltip of the handle that resizes the overlay panel."
   }
 }
