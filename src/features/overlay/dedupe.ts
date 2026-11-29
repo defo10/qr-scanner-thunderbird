@@ -1,6 +1,6 @@
 import type { DecodedCode, ScanEntry, SourceRef } from '../../shared/types';
 
-const keyOf = (c: Pick<DecodedCode, 'format' | 'bytesB64'>) => `${c.format}\n${c.bytesB64}`;
+export const keyOf = (c: Pick<DecodedCode, 'format' | 'bytesB64'>) => `${c.format}\n${c.bytesB64}`;
 
 const sameSource = (a: SourceRef, b: SourceRef) => JSON.stringify(a) === JSON.stringify(b);
 

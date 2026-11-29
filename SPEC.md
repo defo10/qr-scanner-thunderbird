@@ -1,6 +1,6 @@
 # QR / Data Matrix Scanner for Thunderbird — Specification
 
-A Thunderbird extension that scans the displayed email automatically for 2D codes, Data Matrix first. It looks at image attachments, inline body images and PDF attachments. Decoded codes appear in an overlay panel at the top left of the message, and each code has a copy button. Everything runs locally and offline.
+A Thunderbird extension that scans the displayed email automatically for 2D codes, Data Matrix first. It looks at image attachments, inline body images and PDF attachments. Decoded codes appear in an overlay panel at the top right of the message (minimized to a badge by default), and each code has a copy button. Everything runs locally and offline.
 
 ---
 
@@ -19,7 +19,9 @@ A Thunderbird extension that scans the displayed email automatically for 2D code
 | Performance verification | A **benchmark script** (chunks 2 and 10) measures code-free and code-bearing fixtures, and its numbers are used to tune these defaults |
 | Trigger | **Scan only when a message is displayed** (preview pane, tab or window). **Never** on mail arrival, never in the background, never for messages that are not on screen. Junk is skipped. Auto-scan can be switched off in settings; a toolbar button then triggers the scan |
 | Formats | All 2D: Data Matrix, QR, Micro QR, rMQR, Aztec, PDF417. Each can be toggled |
-| Overlay | **Always-expanded panel, fixed in the viewport** at the top left, with **minimize** (to a badge); no close button (removed after chunk 13 at the user's request) |
+| Overlay | **Panel fixed in the viewport at the top right, minimized by default** to a badge that appears (accent color, count, one soft pulse) only when something was found. Expanded, it grows up to 80vh and then scrolls, and can be resized (per message). No close button (removed after chunk 13 at the user's request). Changed in chunk 14 from the original always-expanded top-left panel, after pharmacist feedback |
+| Aggregate codes | JSON `{"urls": string[]}` codes whose URLs strictly contain other codes' URLs (e-prescription aggregate) are shown first, with the codes they cover collapsed under them (chunk 14) |
+| Row emphasis | **Location** (file + page) is the primary line; the decoded value is muted and truncated to one line, and Copy still copies the full raw value (chunk 14) |
 | Copy semantics | **Raw copy** keeps the exact text, including `\x1D`. Display is readable: GS1 as `(01)…(17)…`, control characters as `␝`. GS1 codes also get **Copy as HRI** |
 | Binary payloads | Displayed and copied as **Base64**, marked "binary" |
 | URLs | **Text only**, never clickable, with the domain highlighted (anti-quishing) |
@@ -541,17 +543,86 @@ Files: `scripts/build.ts`, `package.json`, `README.md`, `docs/manual-qa.md`, `.g
 
 ---
 
+### Chunk 14 — Pharmacy feedback: right-aligned minimized panel, aggregate codes first, location over content, resizable
+
+**Why:** This chunk comes from feedback by the primary users (pharmacists):
+- A typical prescription page has several individual Data Matrix codes plus one aggregate code that bundles all of them. The pharmacist needs the aggregate code, and needs to know *where* each code is, rather than its content.
+- The panel should stay out of the way until it is wanted.
+
+Constraints / changes:
+- **Position:** the host is anchored **top right** (`top: 8px; right: 8px`) instead of top left.
+- **Minimized by default:** each message display starts minimized (`initialOverlayState.minimized = true`). Restoring stays per message; the next message starts minimized again.
+- **Subtle "codes found" indicator while minimized:**
+  - The badge appears under the existing visibility rule (first code or error).
+  - When ≥1 code is found, the badge uses the accent color, shows the count of top-level entries, and plays a single short fade-in/pulse, disabled under `prefers-reduced-motion`.
+  - An errors-only badge stays neutral (muted color, `!` instead of a count).
+  - No animation repeats on later streaming updates; only the count changes.
+- **Aggregate codes** (new pure feature `features/code-groups`):
+  - `groupCodes(entries: readonly ScanEntry[]): CodeGroup[]`, where `CodeGroup = { entry: ScanEntry; included: readonly ScanEntry[] }`.
+  - A code is a *URL bundle* if its raw `text` parses as a JSON object with a `urls` property that is a non-empty `string[]`. Other properties are allowed and ignored. Invalid JSON is not a bundle.
+  - Bundle A *covers* bundle B if B's `urls` are a strict subset of A's `urls`.
+  - Every covered entry is nested under the **largest** covering bundle and is not shown as a top-level entry.
+  - Entries that are not covered, including partial overlaps and non-bundle codes, stay top-level in first-seen order.
+  - Aggregates are shown **first**, followed by the other top-level entries.
+  - Grouping is a **derived view** computed at render time from the reducer's `entries`. The reducer and `mergeCodes` stay unchanged, so streaming order cannot corrupt the groups: an aggregate on page 2 still absorbs individual codes from page 1.
+  - The aggregate row carries a disclosure (`▸ N included codes`), whose label also serves as the "bundles N codes" note. The disclosure is collapsed by default and is per message. Expanded, it lists the included codes in the same compact row style, each with its own Copy.
+  - The header count counts top-level entries only.
+- **Location over content (theming):**
+  - Each row's **primary line is the location**: the source label, file plus page (`rezept.pdf · p.1`, `inline image`, "+N more" for deduplicated sources). It is set in the normal foreground color at normal weight. The position of a code within the page is not shown.
+  - The decoded value becomes **secondary**: muted color, smaller monospace and a **single line with an ellipsis**. The full value is in `title`, so it shows on hover.
+  - The format label moves into the secondary line.
+  - Copy, Copy as HRI and URL host highlighting are unchanged and still act on the full raw value.
+- **Height:** `max-height: 80vh`. The panel grows with its content up to that and then the list scrolls (`overflow: auto` on the list; the header stays visible).
+- **Resizable:**
+  - A drag handle at the **bottom-left** corner. The panel is anchored right, so dragging left and down grows it.
+  - Uses Pointer Events with `setPointerCapture`.
+  - Min size: 240 × 120 px. Max size: 90vw × 90vh, clamped on drag and on window resize.
+  - Once resized, the explicit size replaces the content-driven height.
+  - The size is **per message only and not persisted**. The next message starts again with auto height up to 80vh.
+  - The size is part of the overlay state (`UiAction { type: 'resize', width, height }`). The pointer math is a pure function `resizeFromDrag(start, pointerDelta, viewport) → size` that can be tested without a DOM.
+
+Gist:
+```ts
+// features/code-groups/group-codes.ts
+export function groupCodes(entries: readonly ScanEntry[]): CodeGroup[] {
+  const bundles = entries.flatMap(e => { const urls = parseUrlBundle(e.text); return urls ? [{ e, urls }] : []; });
+  const parentOf = (b: Bundle) => largest(bundles.filter(a => isStrictSuperset(a.urls, b.urls)));
+  // … top-level = entries without a parent; aggregates (have children) first
+}
+
+// overlay/state.ts
+export const initialOverlayState = { ...prev, minimized: true, expandedGroups: [], size: null };
+```
+
+Files: `src/features/code-groups/{index.ts,group-codes.ts,group-codes.test.ts}`, `src/features/overlay/{state.ts,view.ts,overlay-styles.ts,resize.ts,state.test.ts,view.test.ts,resize.test.ts}`, `static/_locales/{en,de}/messages.json`, `docs/manual-qa.md`.
+
+Tests:
+- A page with three single-URL bundles and one aggregate holding all three URLs shows one top-level entry (the aggregate) with "3 included". Expanding it lists the three codes.
+- An aggregate that arrives **after** its individual codes (streamed from a later page) still absorbs them.
+- Two bundles with partially overlapping `urls` both stay top-level.
+- A Data Matrix whose text is `{"urls": "not-an-array"}`, or invalid JSON, is treated as a normal code.
+- A fresh message renders only the badge, at the top right. The badge has the "found" styling and the count of top-level entries. An errors-only result renders the neutral badge.
+- In a row, the location text precedes the value, and the value element carries the full raw text in `title`. Copy still writes the full raw value, even though the display is truncated.
+- `resizeFromDrag` grows width when dragging left and height when dragging down, and clamps to the min and max sizes.
+- A resized panel goes back to the default size, and to minimized, on the next message.
+
+QA additions (also mirrored in `docs/manual-qa.md`):
+- A real e-prescription PDF (or a fixture with 3 single codes plus 1 aggregate): the badge shows `▦ 1`. Expanded, the aggregate is on top with "3 included".
+- Resize the panel, then shrink the Thunderbird window: the panel stays within the viewport.
+
+---
+
 ## 3. Manual QA checklist (no automated E2E)
 
 Run these in TB 128 ESR and the current release, on macOS, Windows and Linux where possible:
-1. A mail with a PNG DM attachment shows the panel at the top left within about 1 s. Copy pastes the exact string.
+1. A mail with a PNG DM attachment shows the minimized badge at the top right within about 1 s. Expanded, Copy pastes the exact string.
 2. A GS1 DM shows HRI. Copy pastes the raw string with GS (check in a hex-aware editor). Copy as HRI pastes the bracketed form.
 3. An HTML mail with an inline `cid:` QR, and one with a `data:` URI QR, are both decoded. A mail with a remote image triggers no network request (check with the network monitor or offline mode).
 4. A multi-page PDF label (vector DM) shows codes per page as they stream in.
 5. A 15 MB attachment shows "skipped (> 10 MB)". After raising the limit to 20 in settings and reopening the mail, it is scanned.
 6. Switching quickly between 10 messages with PDFs causes no CPU spike after the switching stops, and the panel shows only the current mail's codes.
 6a. Arrowing through 10 mails that have photo and PDF attachments but no codes: no visible lag in the thread pane, and the CPU in Activity Monitor or Task Manager settles within a second of stopping.
-7. Minimize, then restore. The next mail shows the panel expanded again.
+7. Restore, then minimize. The next mail starts minimized again.
 8. With auto-scan off, nothing happens on display, and the toolbar button scans.
 9. Junk-folder mails show no panel.
 10. An OpenPGP-encrypted mail with an image attachment is either scanned or shows "could not be read", and never errors silently.
