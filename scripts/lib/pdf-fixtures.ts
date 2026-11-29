@@ -33,7 +33,34 @@ async function addTextPage(doc: PDFDocument, heading: string): Promise<PDFPage> 
   return page;
 }
 
+// Sample task IDs and access codes from the gematik data model example
+// (gemSpec_DM_eRp, 2D code for e-prescription tokens): no real prescriptions.
+export const E_PRESCRIPTION_URLS = [
+  'Task/160.000.000.000.123.76/$accept?ac=777bea0e13cc9c42ceec14aec3ddee2263325dc2c6c699db115f58fe423607ea',
+  'Task/160.123.456.789.123.58/$accept?ac=0936cfa582b447144b71ac89eb7bb83a77c67c99d4054f91ee3703acf5d6a629',
+  'Task/160.000.346.211.638.15/$accept?ac=d3e6092ae3af14b5225e2ddbe5a4f59b3939a907d6fdd5ce6a760ca71f45d8e5',
+] as const;
+
+const eRezeptToken = (urls: readonly string[]) => JSON.stringify({ urls });
+
 export const pdfFixtures: Record<string, () => Promise<Uint8Array>> = {
+  // Laid out like a patient printout: the collective code at the top right,
+  // then one row per prescription with its own code.
+  'eprescription': async () => {
+    const doc = await newDocument();
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    const page = doc.addPage(A4);
+    page.drawText('Ausdruck zur Einlösung Ihrer E-Rezepte', { x: 50, y: 790, size: 16, font });
+    page.drawText('Sammelcode', { x: 400, y: 795, size: 9, font });
+    drawVectorDm(page, eRezeptToken(E_PRESCRIPTION_URLS), 400, 790, 0.5);
+    E_PRESCRIPTION_URLS.forEach((url, i) => {
+      const yTop = 600 - i * 170;
+      page.drawText(`Verordnung ${i + 1}: Arzneimittel ${i + 1}, 20 St., N1`, { x: 50, y: yTop - 40, size: 11, font });
+      drawVectorDm(page, eRezeptToken([url]), 400, yTop, 0.5);
+    });
+    return save(doc);
+  },
+
   'datamatrix-vector': async () => {
     const doc = await newDocument();
     const page = await addTextPage(doc, 'Shipping label');
